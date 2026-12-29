@@ -27,7 +27,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-started local Wi-Fi device bridge server" />
+                android:value="User-started secure outbound tunnel for the device MCP bridge" />
         </service>
     </application>
 </manifest>
