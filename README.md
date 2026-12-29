@@ -76,3 +76,17 @@ A successful response returns a high-entropy Bearer access token with the curren
 - The plugin package does not yet expose live MCP tools or a secure credential-entry UI.
 - The service still uses local HTTP on trusted Wi-Fi. Do not expose port 8765 directly to the internet.
 - Remote ChatGPT access still requires an MCP gateway and a supported secure tunnel/HTTPS transport.
+
+
+## Integração de IA pessoal (v0.5.0)
+
+- Cliente Android para a OpenAI Responses API.
+- Chave pessoal criptografada em repouso com AES-GCM e Android Keystore.
+- Chat com histórico mantido apenas durante a sessão da tela.
+- Ferramentas locais somente de leitura: `nexora_device_status` e `nexora_health`.
+- Limite de duas rodadas de chamadas de ferramentas por mensagem e limite de saída para ajudar a controlar custos.
+- Requisições configuradas com `store: false`.
+
+### Segurança e custos
+
+A chave é inserida pelo usuário no aparelho e nunca deve ser enviada por chat, incluída no repositório ou em capturas de tela. A criptografia protege a chave armazenada, mas não impede sua captura durante o uso em um aparelho comprometido. A documentação da OpenAI não recomenda colocar chaves de API em aplicativos cliente. Esta implementação é um protótipo pessoal; para distribuição pública, será necessário um backend confiável que mantenha a chave fora do aplicativo. O uso da API é cobrado separadamente do ChatGPT.
