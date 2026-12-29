@@ -20,15 +20,22 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,7 +94,7 @@ fun DeviceBridgeScreen() {
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(22.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text("NEXORA", color = NexoraPurple, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -161,8 +168,10 @@ fun DeviceBridgeScreen() {
             }
         }
 
+        ApiChatCard(context)
+
         Text(
-            "Pareamento temporário • MCP • Versão 0.4.0",
+            "MCP • Responses API • Versão 0.5.0",
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelSmall,
@@ -231,4 +240,93 @@ private fun readStorage(): Pair<String, String> {
     val percent = if (total > 0) (used * 100 / total).toInt() else 0
     return String.format(java.util.Locale("pt", "BR"), "%.1f GB usados", usedGb) to
         String.format(java.util.Locale("pt", "BR"), "%d%% utilizado • %.1f GB livres de %.1f GB", percent, freeGb, totalGb)
+}
+
+
+@Composable
+private fun ApiChatCard(context: Context) {
+    val scope = rememberCoroutineScope()
+    var apiKeyInput by remember { mutableStateOf("") }
+    var saved by remember { mutableStateOf(runCatching { ApiKeyVault.read(context) != null }.getOrDefault(false)) }
+    var chatInput by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    val messages = remember { mutableStateListOf<NexoraChatTurn>() }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("IA do Nexora", fontWeight = FontWeight.SemiBold)
+            Text(if (saved) "Chave de API salva com criptografia do Android." else "Adicione uma chave de API para ativar a IA.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(
+                value = apiKeyInput, onValueChange = { apiKeyInput = it },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Chave da API OpenAI") },
+                placeholder = { Text("sk-...") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation()
+            )
+            Button(onClick = {
+                try {
+                    ApiKeyVault.save(context, apiKeyInput.trim())
+                    apiKeyInput = ""
+                    saved = true
+                    status = "Chave salva neste aparelho."
+                } catch (error: Exception) { status = error.message ?: "Não foi possível salvar a chave." }
+            }, enabled = apiKeyInput.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth()) {
+                Text("Salvar chave com segurança")
+            }
+            OutlinedButton(onClick = {
+                ApiKeyVault.clear(context)
+                apiKeyInput = ""
+                saved = false
+                status = "Chave removida deste aparelho."
+            }, enabled = saved && !busy, modifier = Modifier.fillMaxWidth()) {
+                Text("Apagar chave salva")
+            }
+            if (messages.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    messages.takeLast(8).forEach { turn ->
+                        Text((if (turn.role == "user") "Você: " else "Nexora: ") + turn.text,
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = chatInput, onValueChange = { chatInput = it },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Mensagem para o Nexora") },
+                minLines = 2, maxLines = 4
+            )
+            Button(onClick = {
+                val key = runCatching { ApiKeyVault.read(context) }.getOrNull()
+                if (key.isNullOrBlank()) {
+                    status = "Salve uma chave de API antes de conversar."
+                } else {
+                    val prompt = chatInput.trim()
+                    chatInput = ""
+                    messages.add(NexoraChatTurn("user", prompt))
+                    val history = messages.toList()
+                    busy = true
+                    status = "Consultando a IA..."
+                    scope.launch {
+                        try {
+                            val answer = OpenAiClient.reply(context, key, history)
+                            messages.add(NexoraChatTurn("assistant", answer))
+                            status = "Resposta recebida."
+                        } catch (error: Exception) {
+                            status = error.message ?: "Falha ao consultar a API."
+                        } finally { busy = false }
+                    }
+                }
+            }, enabled = chatInput.isNotBlank() && saved && !busy, modifier = Modifier.fillMaxWidth()) {
+                Text(if (busy) "Aguarde..." else "Enviar mensagem")
+            }
+            if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall)
+            Text("A API pode gerar cobranças. As mensagens são enviadas à OpenAI. A chave fica criptografada no aparelho, mas este modo pessoal ainda não é adequado para distribuição pública.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }
