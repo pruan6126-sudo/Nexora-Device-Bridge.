@@ -53,3 +53,26 @@ Abra a pasta `android/` no Android Studio e aguarde a sincronização do Gradle.
 - Adicionar descoberta do servidor na rede local.
 - Implementar histórico e notificações locais.
 - Exigir confirmação individual no aparelho para qualquer futura ação sensível.
+
+
+## Temporary pairing (v0.3.0)
+
+The Android app can generate a one-time nine-character pairing code while the local server is running. The code expires after five minutes and is invalidated after a successful exchange or when a new code is generated.
+
+Exchange it with:
+
+```http
+POST /v1/pair/exchange
+Content-Type: application/json
+
+{"code":"YOUR-9-CHAR-CODE"}
+```
+
+A successful response returns a high-entropy Bearer access token with the current read-only `device.read` scope. Store it in a secure client credential store; do not paste it into chat, commit it, or log it. Generating a new pairing code invalidates the previously stored access token. The one-time code and access token are currently valid only for the local Wi-Fi API design; this is not yet an internet-reachable MCP endpoint.
+
+### Current limitations
+
+- The pairing exchange endpoint is implemented in the Android HTTP API.
+- The plugin package does not yet expose live MCP tools or a secure credential-entry UI.
+- The service still uses local HTTP on trusted Wi-Fi. Do not expose port 8765 directly to the internet.
+- Remote ChatGPT access still requires an MCP gateway and a supported secure tunnel/HTTPS transport.
