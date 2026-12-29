@@ -39,7 +39,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.nexora.devicebridge.LocalApiServer
 import com.nexora.devicebridge.LocalBridgeService
 import com.nexora.devicebridge.ui.theme.NexoraPurple
 import kotlinx.coroutines.delay
@@ -53,7 +52,9 @@ fun DeviceBridgeScreen() {
     var refreshKey by remember { mutableIntStateOf(0) }
     var serverRunning by remember { mutableStateOf(isServerRunning(context)) }
     var serverError by remember { mutableStateOf("") }
-        var pairingCode by remember { mutableStateOf(readPairingCode(context)) }
+    var pairingCode by remember { mutableStateOf(readPairingCode(context)) }
+    var publicUrl by remember { mutableStateOf(readTunnelUrl(context)) }
+    var tunnelStatus by remember { mutableStateOf(readTunnelStatus(context)) }
     val storage = remember(refreshKey) { readStorage() }
     val deviceName = remember { "${Build.MANUFACTURER} ${Build.MODEL}" }
 
@@ -77,6 +78,8 @@ fun DeviceBridgeScreen() {
             }
             serverRunning = runningNow
             pairingCode = readPairingCode(context)
+            publicUrl = readTunnelUrl(context)
+            tunnelStatus = readTunnelStatus(context)
             serverError = context.getSharedPreferences(LocalBridgeService.PREFS, Context.MODE_PRIVATE)
                 .getString(LocalBridgeService.KEY_ERROR, "") ?: ""
             delay(1500)
@@ -108,8 +111,13 @@ fun DeviceBridgeScreen() {
                     fontWeight = FontWeight.Bold
                 )
                 if (serverRunning) {
-                    Text("Endpoint MCP interno: http://127.0.0.1:${LocalBridgeService.PORT}/mcp")
-                    Text("Acesso externo: aguardando integração do túnel", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    if (tunnelStatus == "connected" && publicUrl.isNotBlank()) {
+                        Text("Endpoint MCP público: $publicUrl/mcp")
+                        Text("HTTPS ativo • acessível pela internet", color = NexoraPurple, style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        Text("Túnel externo: ${if (tunnelStatus == "connecting") "conectando..." else if (tunnelStatus == "error") "indisponível" else "iniciando"}")
+                        Text("O servidor MCP está protegido e aguardando o túnel HTTPS.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
                     if (pairingCode.isNotBlank()) {
                         Text("Código de pareamento: $pairingCode", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("Válido por até 5 minutos • uso único", style = MaterialTheme.typography.bodySmall)
@@ -127,7 +135,7 @@ fun DeviceBridgeScreen() {
                     }, modifier = Modifier.fillMaxWidth()) {
                         Text("Gerar código de pareamento")
                     }
-                    Text("Endpoint: /v1/device", style = MaterialTheme.typography.bodySmall)
+                    Text("Pareamento: POST /v1/pair/exchange • MCP: /mcp", style = MaterialTheme.typography.bodySmall)
                 } else {
                     Text("Inicie o servidor MCP interno. O acesso pela internet será ativado quando o túnel seguro estiver integrado.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -173,6 +181,14 @@ private fun readPairingCode(context: Context): String {
     if (System.currentTimeMillis() > expires) return ""
     return prefs.getString(LocalBridgeService.KEY_PAIR_CODE, "") ?: ""
 }
+
+private fun readTunnelUrl(context: Context): String =
+    context.getSharedPreferences(LocalBridgeService.PREFS, Context.MODE_PRIVATE)
+        .getString(LocalBridgeService.KEY_TUNNEL_URL, "") ?: ""
+
+private fun readTunnelStatus(context: Context): String =
+    context.getSharedPreferences(LocalBridgeService.PREFS, Context.MODE_PRIVATE)
+        .getString(LocalBridgeService.KEY_TUNNEL_STATUS, "stopped") ?: "stopped"
 
 private fun createPairingCode(): String {
     val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
