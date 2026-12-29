@@ -53,8 +53,7 @@ fun DeviceBridgeScreen() {
     var refreshKey by remember { mutableIntStateOf(0) }
     var serverRunning by remember { mutableStateOf(isServerRunning(context)) }
     var serverError by remember { mutableStateOf("") }
-    var ipAddress by remember { mutableStateOf(LocalApiServer.localIpv4Address()) }
-    var pairingCode by remember { mutableStateOf(readPairingCode(context)) }
+        var pairingCode by remember { mutableStateOf(readPairingCode(context)) }
     val storage = remember(refreshKey) { readStorage() }
     val deviceName = remember { "${Build.MANUFACTURER} ${Build.MODEL}" }
 
@@ -75,7 +74,6 @@ fun DeviceBridgeScreen() {
             val runningNow = isServerRunning(context)
             if (runningNow && !serverRunning) {
                 refreshKey++
-                ipAddress = LocalApiServer.localIpv4Address()
             }
             serverRunning = runningNow
             pairingCode = readPairingCode(context)
@@ -103,14 +101,15 @@ fun DeviceBridgeScreen() {
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("Servidor Wi-Fi local", fontWeight = FontWeight.SemiBold)
+                Text("Servidor MCP do dispositivo", fontWeight = FontWeight.SemiBold)
                 Text(
                     if (serverRunning) "Servidor ativo" else "Servidor desligado",
                     color = if (serverRunning) NexoraPurple else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.Bold
                 )
                 if (serverRunning) {
-                    Text("Endereço: http://${ipAddress ?: "IP indisponível"}:${LocalBridgeService.PORT}")
+                    Text("Endpoint MCP interno: http://127.0.0.1:${LocalBridgeService.PORT}/mcp")
+                    Text("Acesso externo: aguardando integração do túnel", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     if (pairingCode.isNotBlank()) {
                         Text("Código de pareamento: $pairingCode", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("Válido por até 5 minutos • uso único", style = MaterialTheme.typography.bodySmall)
@@ -130,7 +129,7 @@ fun DeviceBridgeScreen() {
                     }
                     Text("Endpoint: /v1/device", style = MaterialTheme.typography.bodySmall)
                 } else {
-                    Text("Inicie o servidor para permitir acesso de dispositivos na mesma rede Wi-Fi.",
+                    Text("Inicie o servidor MCP interno. O acesso pela internet será ativado quando o túnel seguro estiver integrado.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall)
                 }
@@ -155,7 +154,7 @@ fun DeviceBridgeScreen() {
         }
 
         Text(
-            "Pareamento temporário • Rede Wi-Fi local • Versão 0.3.0",
+            "Pareamento temporário • MCP • Versão 0.4.0",
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelSmall,
