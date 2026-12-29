@@ -49,8 +49,8 @@ jobs:
           git clone https://github.com/ai-tech-db/cloudflare-quick-tunnel-android.git .deps/cloudflare-quick-tunnel-android
           git -C .deps/cloudflare-quick-tunnel-android checkout 485e881417e96dad8675ad51cedc880c371d9fd7
           cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -t x86 -p 26 \
-            -o android/app/src/main/jniLibs build --release \
-            --manifest-path .deps/cloudflare-quick-tunnel-android/rust/cloudflare-quick-tunnel-rs/Cargo.toml
+            -o "$GITHUB_WORKSPACE/android/app/src/main/jniLibs" build --release \
+            --manifest-path "$GITHUB_WORKSPACE/.deps/cloudflare-quick-tunnel-android/rust/cloudflare-quick-tunnel-rs/Cargo.toml"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
