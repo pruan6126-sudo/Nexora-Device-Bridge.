@@ -15,7 +15,7 @@ import java.security.SecureRandom
 import java.util.Collections
 
 class LocalApiServer(private val context: Context) :
-    NanoHTTPD("0.0.0.0", LocalBridgeService.PORT) {
+    NanoHTTPD("127.0.0.1", LocalBridgeService.PORT) {
 
     private val prefs = context.getSharedPreferences(LocalBridgeService.PREFS, Context.MODE_PRIVATE)
 
