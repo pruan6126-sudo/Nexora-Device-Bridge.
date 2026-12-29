@@ -120,6 +120,7 @@ fun DeviceBridgeScreen() {
                     Button(onClick = {
                         val code = createPairingCode()
                         context.getSharedPreferences(LocalBridgeService.PREFS, Context.MODE_PRIVATE).edit()
+                            .remove(LocalBridgeService.KEY_TOKEN)
                             .putString(LocalBridgeService.KEY_PAIR_CODE, code)
                             .putLong(LocalBridgeService.KEY_PAIR_EXPIRY, System.currentTimeMillis() + 5 * 60 * 1000L)
                             .apply()
