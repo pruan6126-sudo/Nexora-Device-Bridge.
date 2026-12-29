@@ -18,7 +18,6 @@ class LocalApiServer(private val context: Context) :
     NanoHTTPD("0.0.0.0", LocalBridgeService.PORT) {
 
     private val prefs = context.getSharedPreferences(LocalBridgeService.PREFS, Context.MODE_PRIVATE)
-    private val token: String = getOrCreateToken()
 
     override fun serve(session: IHTTPSession): Response {
         if (session.method == Method.OPTIONS) {
@@ -29,7 +28,12 @@ class LocalApiServer(private val context: Context) :
             return json(Response.Status.OK, JSONObject()
                 .put("service", "Nexora Device Bridge")
                 .put("status", "online")
-                .put("version", "0.2.0"))
+                .put("version", "0.3.0")
+                .put("pairing", "available"))
+        }
+
+        if (session.uri == "/v1/pair/exchange" && session.method == Method.POST) {
+            return exchangePairingCode(session)
         }
 
         if (session.uri != "/v1/device" || session.method != Method.GET) {
@@ -37,7 +41,8 @@ class LocalApiServer(private val context: Context) :
         }
 
         val supplied = session.headers["authorization"]?.removePrefix("Bearer ")?.trim()
-        if (supplied != token) {
+        val currentToken = prefs.getString(LocalBridgeService.KEY_TOKEN, null)
+        if (currentToken.isNullOrBlank() || supplied != currentToken) {
             return json(Response.Status.UNAUTHORIZED, JSONObject().put("error", "unauthorized"))
         }
 
@@ -62,18 +67,48 @@ class LocalApiServer(private val context: Context) :
         return json(Response.Status.OK, payload)
     }
 
+    private fun exchangePairingCode(session: IHTTPSession): Response {
+        return try {
+            val body = HashMap<String, String>()
+            session.parseBody(body)
+            val request = JSONObject(body["postData"] ?: "{}")
+            val suppliedCode = request.optString("code").uppercase()
+            val storedCode = prefs.getString(LocalBridgeService.KEY_PAIR_CODE, null)
+            val expiresAt = prefs.getLong(LocalBridgeService.KEY_PAIR_EXPIRY, 0L)
+            val now = System.currentTimeMillis()
+
+            if (suppliedCode.isBlank() || storedCode.isNullOrBlank() ||
+                now > expiresAt || suppliedCode != storedCode) {
+                return json(Response.Status.UNAUTHORIZED, JSONObject()
+                    .put("error", "invalid_or_expired_pairing_code"))
+            }
+
+            val newToken = createToken()
+            prefs.edit()
+                .putString(LocalBridgeService.KEY_TOKEN, newToken)
+                .remove(LocalBridgeService.KEY_PAIR_CODE)
+                .remove(LocalBridgeService.KEY_PAIR_EXPIRY)
+                .apply()
+
+            json(Response.Status.OK, JSONObject()
+                .put("status", "paired")
+                .put("access_token", newToken)
+                .put("token_type", "Bearer")
+                .put("scope", "device.read")
+                .put("message", "Store this token securely. The pairing code is now invalid."))
+        } catch (_: Exception) {
+            json(Response.Status.BAD_REQUEST, JSONObject().put("error", "invalid_request"))
+        }
+    }
+
     private fun json(status: Response.IStatus, body: JSONObject): Response {
         return newFixedLengthResponse(status, "application/json; charset=utf-8", body.toString())
     }
 
-    private fun getOrCreateToken(): String {
-        val existing = prefs.getString(LocalBridgeService.KEY_TOKEN, null)
-        if (!existing.isNullOrBlank()) return existing
-        val bytes = ByteArray(24)
+    private fun createToken(): String {
+        val bytes = ByteArray(32)
         SecureRandom().nextBytes(bytes)
-        val created = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-        prefs.edit().putString(LocalBridgeService.KEY_TOKEN, created).apply()
-        return created
+        return Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
     }
 
     companion object {
