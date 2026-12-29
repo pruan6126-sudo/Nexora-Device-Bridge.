@@ -43,6 +43,7 @@ import com.nexora.devicebridge.LocalApiServer
 import com.nexora.devicebridge.LocalBridgeService
 import com.nexora.devicebridge.ui.theme.NexoraPurple
 import kotlinx.coroutines.delay
+import java.security.SecureRandom
 
 @Composable
 fun DeviceBridgeScreen() {
@@ -53,7 +54,7 @@ fun DeviceBridgeScreen() {
     var serverRunning by remember { mutableStateOf(isServerRunning(context)) }
     var serverError by remember { mutableStateOf("") }
     var ipAddress by remember { mutableStateOf(LocalApiServer.localIpv4Address()) }
-    var pairingToken by remember { mutableStateOf(readPairingToken(context)) }
+    var pairingCode by remember { mutableStateOf(readPairingCode(context)) }
     val storage = remember(refreshKey) { readStorage() }
     val deviceName = remember { "${Build.MANUFACTURER} ${Build.MODEL}" }
 
@@ -77,7 +78,7 @@ fun DeviceBridgeScreen() {
                 ipAddress = LocalApiServer.localIpv4Address()
             }
             serverRunning = runningNow
-            pairingToken = readPairingToken(context)
+            pairingCode = readPairingCode(context)
             serverError = context.getSharedPreferences(LocalBridgeService.PREFS, Context.MODE_PRIVATE)
                 .getString(LocalBridgeService.KEY_ERROR, "") ?: ""
             delay(1500)
@@ -110,7 +111,22 @@ fun DeviceBridgeScreen() {
                 )
                 if (serverRunning) {
                     Text("Endereço: http://${ipAddress ?: "IP indisponível"}:${LocalBridgeService.PORT}")
-                    Text("Chave de acesso: $pairingToken", style = MaterialTheme.typography.bodySmall)
+                    if (pairingCode.isNotBlank()) {
+                        Text("Código de pareamento: $pairingCode", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Válido por até 5 minutos • uso único", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        Text("Gere um código temporário para autorizar um cliente.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Button(onClick = {
+                        val code = createPairingCode()
+                        context.getSharedPreferences(LocalBridgeService.PREFS, Context.MODE_PRIVATE).edit()
+                            .putString(LocalBridgeService.KEY_PAIR_CODE, code)
+                            .putLong(LocalBridgeService.KEY_PAIR_EXPIRY, System.currentTimeMillis() + 5 * 60 * 1000L)
+                            .apply()
+                        pairingCode = code
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Gerar código de pareamento")
+                    }
                     Text("Endpoint: /v1/device", style = MaterialTheme.typography.bodySmall)
                 } else {
                     Text("Inicie o servidor para permitir acesso de dispositivos na mesma rede Wi-Fi.",
@@ -138,7 +154,7 @@ fun DeviceBridgeScreen() {
         }
 
         Text(
-            "Acesso limitado à rede local • Inicialização manual • Versão 0.2.0",
+            "Pareamento temporário • Rede Wi-Fi local • Versão 0.3.0",
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelSmall,
@@ -151,10 +167,20 @@ private fun isServerRunning(context: Context): Boolean =
     context.getSharedPreferences(LocalBridgeService.PREFS, Context.MODE_PRIVATE)
         .getBoolean(LocalBridgeService.KEY_RUNNING, false)
 
-private fun readPairingToken(context: Context): String =
-    context.getSharedPreferences(LocalBridgeService.PREFS, Context.MODE_PRIVATE)
-        .getString(LocalBridgeService.KEY_TOKEN, "Será criado ao iniciar")
-        ?: "Será criado ao iniciar"
+private fun readPairingCode(context: Context): String {
+    val prefs = context.getSharedPreferences(LocalBridgeService.PREFS, Context.MODE_PRIVATE)
+    val expires = prefs.getLong(LocalBridgeService.KEY_PAIR_EXPIRY, 0L)
+    if (System.currentTimeMillis() > expires) return ""
+    return prefs.getString(LocalBridgeService.KEY_PAIR_CODE, "") ?: ""
+}
+
+private fun createPairingCode(): String {
+    val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    val random = SecureRandom()
+    return buildString {
+        repeat(9) { append(alphabet[random.nextInt(alphabet.length)]) }
+    }
+}
 
 @Composable
 private fun InfoCard(title: String, value: String, detail: String) {
