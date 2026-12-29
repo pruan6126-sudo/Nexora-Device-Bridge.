@@ -52,11 +52,10 @@ fun DeviceBridgeScreen() {
     var refreshKey by remember { mutableIntStateOf(0) }
     var serverRunning by remember { mutableStateOf(isServerRunning(context)) }
     var serverError by remember { mutableStateOf("") }
+    var ipAddress by remember { mutableStateOf(LocalApiServer.localIpv4Address()) }
+    var pairingToken by remember { mutableStateOf(readPairingToken(context)) }
     val storage = remember(refreshKey) { readStorage() }
     val deviceName = remember { "${Build.MANUFACTURER} ${Build.MODEL}" }
-    val ipAddress = remember(refreshKey) { LocalApiServer.localIpv4Address() }
-    val token = remember { context.getSharedPreferences(LocalBridgeService.PREFS, Context.MODE_PRIVATE)
-        .getString(LocalBridgeService.KEY_TOKEN, "Será criado ao iniciar") ?: "Será criado ao iniciar" }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -72,7 +71,13 @@ fun DeviceBridgeScreen() {
 
     LaunchedEffect(Unit) {
         while (true) {
-            serverRunning = isServerRunning(context)
+            val runningNow = isServerRunning(context)
+            if (runningNow && !serverRunning) {
+                refreshKey++
+                ipAddress = LocalApiServer.localIpv4Address()
+            }
+            serverRunning = runningNow
+            pairingToken = readPairingToken(context)
             serverError = context.getSharedPreferences(LocalBridgeService.PREFS, Context.MODE_PRIVATE)
                 .getString(LocalBridgeService.KEY_ERROR, "") ?: ""
             delay(1500)
@@ -105,7 +110,7 @@ fun DeviceBridgeScreen() {
                 )
                 if (serverRunning) {
                     Text("Endereço: http://${ipAddress ?: "IP indisponível"}:${LocalBridgeService.PORT}")
-                    Text("Chave de acesso: $token", style = MaterialTheme.typography.bodySmall)
+                    Text("Chave de acesso: $pairingToken", style = MaterialTheme.typography.bodySmall)
                     Text("Endpoint: /v1/device", style = MaterialTheme.typography.bodySmall)
                 } else {
                     Text("Inicie o servidor para permitir acesso de dispositivos na mesma rede Wi-Fi.",
@@ -145,6 +150,11 @@ fun DeviceBridgeScreen() {
 private fun isServerRunning(context: Context): Boolean =
     context.getSharedPreferences(LocalBridgeService.PREFS, Context.MODE_PRIVATE)
         .getBoolean(LocalBridgeService.KEY_RUNNING, false)
+
+private fun readPairingToken(context: Context): String =
+    context.getSharedPreferences(LocalBridgeService.PREFS, Context.MODE_PRIVATE)
+        .getString(LocalBridgeService.KEY_TOKEN, "Será criado ao iniciar")
+        ?: "Será criado ao iniciar"
 
 @Composable
 private fun InfoCard(title: String, value: String, detail: String) {
