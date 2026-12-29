@@ -1,31 +1,35 @@
-# Arquitetura inicial
+# Arquitetura do Nexora Device Bridge
 
 ## Visão geral
 
-O Nexora Device Bridge será dividido em dois componentes:
+O celular Android hospeda o servidor. Não há serviço cloud ou hospedagem externa nesta arquitetura.
 
-1. **Android (Kotlin + Jetpack Compose):** coleta e exibe informações locais do aparelho.
-2. **Servidor cloud (Node.js + TypeScript):** ponto de entrada futuro para sincronização e notificações.
+- **Android (Kotlin + Jetpack Compose):** interface, monitoramento local e servidor HTTP.
+- **NanoHTTPD:** servidor HTTP embarcado, escutando na porta 8765.
+- **Rede Wi-Fi local:** transporte entre o aparelho servidor e os clientes conectados à mesma rede.
 
-## Versão 0.1
+## Versão 0.2
 
-- Inicialização manual.
-- Leitura local de bateria, armazenamento e modelo/versão do Android.
-- Sem controle remoto.
-- Sem coleta ou envio de dados para a nuvem.
-- API com endpoint de saúde `GET /health`.
+- Inicialização manual por botão.
+- Serviço em primeiro plano com notificação persistente enquanto o servidor está ativo.
+- Endpoint `GET /health` para verificar disponibilidade.
+- Endpoint `GET /v1/device` protegido por chave aleatória Bearer.
+- Informações disponibilizadas: modelo, versão do Android, bateria e armazenamento.
+- Nenhuma conexão com servidor externo.
+- Nenhum controle remoto.
 
-## Próximas etapas planejadas
+## Segurança
 
-- Definir autenticação e associação segura entre dispositivo e conta.
-- Implementar comunicação HTTPS entre app e API.
-- Avaliar Firebase Cloud Messaging para notificações.
-- Persistência com PostgreSQL após definição do modelo de dados.
-- Exigir confirmação no aparelho para cada ação de controle futura.
+- A chave de acesso é criada localmente e armazenada nas preferências privadas do aplicativo.
+- O endpoint de dados exige o cabeçalho `Authorization: Bearer <chave>`.
+- O servidor deve ser utilizado apenas em redes Wi-Fi confiáveis.
+- A comunicação atual usa HTTP sem criptografia. Portanto, a chave e os dados podem ser observados por alguém que consiga monitorar o tráfego da rede local.
+- Não implementar comandos de controle remoto sem desenho de autorização, confirmação explícita e proteção contra repetição.
 
-## Princípios
+## Próximas etapas
 
-- Permissões mínimas.
-- Transparência sobre dados coletados.
-- Segredos apenas em variáveis de ambiente.
-- Nenhuma ação remota sem confirmação explícita no dispositivo.
+1. Implementar um cliente/painel que consulte a API.
+2. Melhorar a segurança do transporte local.
+3. Adicionar descoberta do servidor na rede Wi-Fi.
+4. Avaliar sincronização e histórico local.
+5. Adicionar notificações configuráveis sem manter tarefas desnecessárias em execução.
