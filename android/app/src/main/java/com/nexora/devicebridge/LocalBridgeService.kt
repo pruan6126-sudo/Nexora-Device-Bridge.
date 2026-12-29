@@ -66,6 +66,8 @@ class LocalBridgeService : Service() {
         const val KEY_RUNNING = "server_running"
         const val KEY_ERROR = "server_error"
         const val KEY_TOKEN = "pairing_token"
+        const val KEY_PAIR_CODE = "pairing_code"
+        const val KEY_PAIR_EXPIRY = "pairing_code_expiry"
         const val PORT = 8765
         const val SOCKET_READ_TIMEOUT = 10_000
     }
