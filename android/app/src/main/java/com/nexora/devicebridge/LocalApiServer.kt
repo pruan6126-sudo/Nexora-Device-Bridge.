@@ -24,11 +24,15 @@ class LocalApiServer(private val context: Context) :
             return newFixedLengthResponse(Response.Status.NO_CONTENT, "text/plain", "")
         }
 
+        if (session.uri == "/mcp" && session.method == Method.POST) {
+            return handleMcp(session)
+        }
+
         if (session.uri == "/health" && session.method == Method.GET) {
             return json(Response.Status.OK, JSONObject()
                 .put("service", "Nexora Device Bridge")
                 .put("status", "online")
-                .put("version", "0.3.0")
+                .put("version", "0.4.0")
                 .put("pairing", "available"))
         }
 
@@ -65,6 +69,127 @@ class LocalApiServer(private val context: Context) :
             .put("battery_percent", battery)
             .put("storage", storage)
         return json(Response.Status.OK, payload)
+    }
+
+
+    /**
+     * Stateless MCP Streamable HTTP endpoint.
+     * The reverse tunnel terminates public HTTPS; this listener remains local
+     * to the Android process and is never intended to be exposed directly.
+     */
+    private fun handleMcp(session: IHTTPSession): Response {
+        val supplied = session.headers["authorization"]?.removePrefix("Bearer ")?.trim()
+        val currentToken = prefs.getString(LocalBridgeService.KEY_TOKEN, null)
+        if (currentToken.isNullOrBlank() || supplied != currentToken) {
+            return json(Response.Status.UNAUTHORIZED, JSONObject().put("error", "unauthorized"))
+        }
+
+        return try {
+            val body = HashMap<String, String>()
+            session.parseBody(body)
+            val request = JSONObject(body["postData"] ?: "{}")
+            val method = request.optString("method")
+            val id = request.opt("id")
+
+            // MCP notifications do not receive JSON-RPC responses.
+            if (method == "notifications/initialized" || method.startsWith("notifications/")) {
+                return newFixedLengthResponse(Response.Status.ACCEPTED, "application/json", "")
+            }
+
+            if (request.optString("jsonrpc") != "2.0" || id == null) {
+                return json(Response.Status.BAD_REQUEST, rpcError(id, -32600, "Invalid Request"))
+            }
+
+            val result = when (method) {
+                "initialize" -> {
+                    val requested = request.optJSONObject("params")?.optString("protocolVersion")
+                    val supported = setOf("2025-03-26", "2024-11-05")
+                    JSONObject()
+                        .put("protocolVersion", if (requested in supported) requested else "2025-03-26")
+                        .put("capabilities", JSONObject().put("tools", JSONObject().put("listChanged", false)))
+                        .put("serverInfo", JSONObject().put("name", "nexora-device-bridge").put("version", "0.4.0"))
+                }
+                "ping" -> JSONObject()
+                "tools/list" -> mcpTools()
+                "tools/call" -> callMcpTool(request.optJSONObject("params") ?: JSONObject())
+                else -> return json(Response.Status.OK, rpcError(id, -32601, "Method not found: $method"))
+            }
+
+            json(Response.Status.OK, JSONObject()
+                .put("jsonrpc", "2.0")
+                .put("id", id)
+                .put("result", result))
+        } catch (_: Exception) {
+            json(Response.Status.BAD_REQUEST, rpcError(JSONObject.NULL, -32700, "Parse error"))
+        }
+    }
+
+    private fun rpcError(id: Any?, code: Int, message: String): JSONObject =
+        JSONObject()
+            .put("jsonrpc", "2.0")
+            .put("id", id ?: JSONObject.NULL)
+            .put("error", JSONObject().put("code", code).put("message", message))
+
+    private fun mcpTools(): JSONObject {
+        val emptySchema = JSONObject()
+            .put("type", "object")
+            .put("properties", JSONObject())
+            .put("additionalProperties", false)
+
+        val tools = org.json.JSONArray()
+            .put(JSONObject()
+                .put("name", "nexora_device_status")
+                .put("description", "Returns read-only Android device information: model, Android version, battery and storage.")
+                .put("inputSchema", emptySchema))
+            .put(JSONObject()
+                .put("name", "nexora_health")
+                .put("description", "Checks whether the Nexora Device Bridge service is running.")
+                .put("inputSchema", emptySchema))
+
+        return JSONObject().put("tools", tools)
+    }
+
+    private fun callMcpTool(params: JSONObject): JSONObject {
+        val name = params.optString("name")
+        val payload = when (name) {
+            "nexora_device_status" -> deviceStatusPayload()
+            "nexora_health" -> JSONObject()
+                .put("service", "Nexora Device Bridge")
+                .put("status", "online")
+                .put("version", "0.4.0")
+            else -> return JSONObject()
+                .put("content", org.json.JSONArray().put(JSONObject()
+                    .put("type", "text").put("text", "Unknown tool: $name")))
+                .put("isError", true)
+        }
+
+        return JSONObject()
+            .put("content", org.json.JSONArray().put(JSONObject()
+                .put("type", "text")
+                .put("text", payload.toString())))
+            .put("structuredContent", payload)
+            .put("isError", false)
+    }
+
+    private fun deviceStatusPayload(): JSONObject {
+        val batteryIntent = context.registerReceiver(
+            null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        )
+        val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val battery = if (level >= 0 && scale > 0) level * 100 / scale else JSONObject.NULL
+
+        val stat = StatFs(Environment.getDataDirectory().path)
+        val storage = JSONObject()
+            .put("total_bytes", stat.totalBytes)
+            .put("available_bytes", stat.availableBytes)
+            .put("used_bytes", stat.totalBytes - stat.availableBytes)
+
+        return JSONObject()
+            .put("device", "${Build.MANUFACTURER} ${Build.MODEL}")
+            .put("android_version", Build.VERSION.RELEASE)
+            .put("battery_percent", battery)
+            .put("storage", storage)
     }
 
     private fun exchangePairingCode(session: IHTTPSession): Response {
