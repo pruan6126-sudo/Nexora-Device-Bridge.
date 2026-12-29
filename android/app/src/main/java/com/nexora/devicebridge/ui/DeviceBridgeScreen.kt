@@ -47,6 +47,9 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.nexora.devicebridge.LocalBridgeService
+import com.nexora.devicebridge.ApiKeyVault
+import com.nexora.devicebridge.NexoraChatTurn
+import com.nexora.devicebridge.OpenAiClient
 import com.nexora.devicebridge.ui.theme.NexoraPurple
 import kotlinx.coroutines.delay
 import java.security.SecureRandom
