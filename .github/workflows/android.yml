@@ -31,7 +31,9 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Install Android native build tools
-        run: sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+        run: |
+          sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
       - name: Install Rust and cargo-ndk
         run: |
@@ -41,8 +43,6 @@ jobs:
           cargo install cargo-ndk --locked
 
       - name: Build Cloudflare Quick Tunnel native library
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
         run: |
           git clone https://github.com/ai-tech-db/cloudflare-quick-tunnel-android.git .deps/cloudflare-quick-tunnel-android
           git -C .deps/cloudflare-quick-tunnel-android checkout 485e881417e96dad8675ad51cedc880c371d9fd7
