@@ -68,6 +68,11 @@ class LocalApiServer(private val context: Context) :
     }
 
     private fun exchangePairingCode(session: IHTTPSession): Response {
+        if (!consumePairingAttempt()) {
+            return json(Response.Status.TOO_MANY_REQUESTS, JSONObject()
+                .put("error", "pairing_rate_limited")
+                .put("message", "Too many pairing attempts. Try again in 15 minutes."))
+        }
         return try {
             val body = HashMap<String, String>()
             session.parseBody(body)
@@ -88,6 +93,8 @@ class LocalApiServer(private val context: Context) :
                 .putString(LocalBridgeService.KEY_TOKEN, newToken)
                 .remove(LocalBridgeService.KEY_PAIR_CODE)
                 .remove(LocalBridgeService.KEY_PAIR_EXPIRY)
+                .remove(KEY_PAIR_ATTEMPTS)
+                .remove(KEY_PAIR_WINDOW_START)
                 .apply()
 
             json(Response.Status.OK, JSONObject()
@@ -105,6 +112,27 @@ class LocalApiServer(private val context: Context) :
         return newFixedLengthResponse(status, "application/json; charset=utf-8", body.toString())
     }
 
+    /**
+     * A device-wide limit is intentional: requests arriving through a reverse
+     * tunnel may all appear to originate from the same proxy address.
+     */
+    private fun consumePairingAttempt(): Boolean = synchronized(pairingAttemptLock) {
+        val now = System.currentTimeMillis()
+        val windowStart = prefs.getLong(KEY_PAIR_WINDOW_START, 0L)
+        val attempts = prefs.getInt(KEY_PAIR_ATTEMPTS, 0)
+        val windowExpired = windowStart == 0L || now < windowStart ||
+            now - windowStart >= PAIRING_RATE_WINDOW_MS
+
+        val currentStart = if (windowExpired) now else windowStart
+        val currentAttempts = if (windowExpired) 0 else attempts
+        if (currentAttempts >= MAX_PAIRING_ATTEMPTS) return@synchronized false
+
+        prefs.edit()
+            .putLong(KEY_PAIR_WINDOW_START, currentStart)
+            .putInt(KEY_PAIR_ATTEMPTS, currentAttempts + 1)
+            .commit()
+    }
+
     private fun createToken(): String {
         val bytes = ByteArray(32)
         SecureRandom().nextBytes(bytes)
@@ -112,6 +140,12 @@ class LocalApiServer(private val context: Context) :
     }
 
     companion object {
+        private const val MAX_PAIRING_ATTEMPTS = 5
+        private const val PAIRING_RATE_WINDOW_MS = 15 * 60 * 1000L
+        private const val KEY_PAIR_ATTEMPTS = "pairing_attempt_count"
+        private const val KEY_PAIR_WINDOW_START = "pairing_attempt_window_start"
+        private val pairingAttemptLock = Any()
+
         fun localIpv4Address(): String? {
             return try {
                 val interfaces = Collections.list(NetworkInterface.getNetworkInterfaces())
